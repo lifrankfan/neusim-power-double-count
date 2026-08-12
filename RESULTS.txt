@@ -1,0 +1,104 @@
+NeuSim 58fbd3f   frozen artifact 004dbfc
+
+== 1/3  Chip arithmetic - reproduces the paper's ranges without running a simulator
+
+=== Share of chip static power, SINGLE multiply (frozen ReGate artifact) ===
+gen        chip     nSA nVU        SA      VU    SRAM     HBM     ICI   Other   total_W   TDP_W  stat/TDP
+A (NPU-A)  tpuv2      2   4      8.0%    5.6%   24.4%    9.0%   12.0%   41.0%      53.0     280    18.9%
+B (NPU-B)  tpuv3      4   4     14.2%    3.5%   15.4%   12.0%   10.7%   44.2%      84.0     450    18.7%
+C (NPU-C)  tpuv4      8   4     10.9%    1.9%   24.2%   11.1%    6.1%   45.8%      90.0     300    30.0%
+D (NPU-D)  tpuv5p     8   6      9.5%    2.5%   21.1%   22.4%    5.3%   39.1%     114.5     350    32.7%
+E (NPU-E)  tpuv6p     8   8     12.4%    1.1%   32.4%   15.5%    2.6%   36.0%     114.6     350    32.7%
+           tpuv5e     4   3      5.0%    1.3%   22.5%   23.8%    5.7%   41.6%     107.7     350    30.8%
+           tpuv6e     4   4      6.7%    0.6%   34.7%   16.6%    2.8%   38.6%     106.8     350    30.5%
+
+=== Share of chip static power, DOUBLE multiply (what power_model.py:198 implies) ===
+gen        chip     nSA nVU        SA      VU    SRAM     HBM     ICI   Other   total_W   TDP_W  stat/TDP
+A (NPU-A)  tpuv2      2   4     12.8%   17.9%   19.6%    7.2%    9.6%   32.9%      66.1     280    23.6%
+B (NPU-B)  tpuv3      4   4     37.1%    9.2%   10.0%    7.8%    7.0%   28.8%     128.7     450    28.6%
+C (NPU-C)  tpuv4      8   4     47.8%    4.2%   13.3%    6.1%    3.4%   25.2%     163.6     300    54.5%
+D (NPU-D)  tpuv5p     8   6     42.4%    8.3%   11.8%   12.5%    3.0%   21.9%     204.9     350    58.5%
+E (NPU-E)  tpuv6p     8   8     51.1%    4.5%   16.6%    8.0%    1.3%   18.5%     222.8     350    63.7%
+           tpuv5e     4   3     17.1%    3.4%   19.1%   20.2%    4.8%   35.3%     126.8     350    36.2%
+           tpuv6e     4   4     21.9%    1.9%   28.5%   13.7%    2.3%   31.7%     130.0     350    37.2%
+
+
+=== Are the paper's ranges exactly [min,max] across NPU-A..D? ===
+  (NPU-E is a projected TPUv6p, so it is excluded)
+comp  paper range   single: [min,max] over A-D    double: [min,max] over A-D    single matches
+SA    8-14%         [8.0, 14.2]                   [12.8, 47.8]                  YES
+VU    1.9-5.6%      [1.9, 5.6]                    [4.2, 17.9]                   YES
+SRAM  15.4-24.4%    [15.4, 24.4]                  [10.0, 19.6]                  YES
+HBM   9.0-22.4%     [9.0, 22.4]                   [6.1, 12.5]                   YES
+ICI   5.3-12.0%     [5.3, 12.0]                   [3.0, 9.6]                    YES
+Other 39.1-45.8%    [39.1, 45.8]                  [21.9, 32.9]                  YES
+
+  Single multiply reproduces the paper's expected share of chip power.
+  Double does not.
+
+
+=== Computed power against each chip's stored values, watts ===
+chip     nSA nVU |  static 1x static 2x idle_power_W   |    dyn 1x    dyn 2x max_power_W
+tpuv2      2   4 |     53.000    66.135           53 EXACT|     88.13     158.7         280
+tpuv3      4   4 |     84.000   128.735           84 EXACT|    180.28     577.9         262
+tpuv4      8   4 |     90.000   163.559           90 EXACT|    192.25    1158.7         192  EXACT
+tpuv5e     4   3 |    107.676   126.831           90      |    183.02     537.3         331
+tpuv5p     8   6 |    114.536   204.875           90      |    330.07    1988.5         331  EXACT
+tpuv6e     4   4 |    106.843   130.044           90      |    174.69     562.5         331
+tpuv6p     8   8 |    114.577   222.845           90      |    355.80    2165.7         331
+
+  v2, v3 and v4 each carry their own power values, so those are the rows
+  that matter. On all three the 1x sum hits the stored idle_power_W and the
+  2x sum misses, further implying the second multiply is wrong.
+  v5e/5p/6e/6p all carry one identical set: idle 90, max 331, avg 1, min 1.
+  An avg_power_W of 1 W is a placeholder, so both readings miss there and
+  those rows say nothing either way.
+
+== 2/3  Comparison - one decode config through artifact, stock NeuSim, patched NeuSim
+
+llama3-8b decode, tpuv5p (NPU-D), batch 1, NoPG. Share of static energy (%)
+
+component    ReGate §3   artifact  NeuSim stock  NeuSim patched
+sa                8-14        9.5          43.9            10.1
+vu             1.9-5.6        2.5           8.6             2.6
+sram         15.4-24.4       21.1          12.0            22.1
+ici           5.3-12.0        5.3           3.9             7.2
+hbm           9.0-22.4       22.4          12.2            22.5
+other        39.1-45.8       39.1          19.2            35.4
+
+SA static energy for this run:
+  artifact     34.296 J
+  stock       262.830 J
+  patched      32.854 J
+
+  stock is 7.66x the artifact's energy but we expect 8x the energy at
+  num_sa=8. This is because the regulator stage and SRAM still differ.
+  isolation/ holds those fixed and measures the multiply on its own.
+
+== 3/3  Isolation - 7 chips x 5 gating configs x 4 operators x 12 fields
+### Static energy, NeuSim divided by frozen artifact
+### NoPG, one SA-bound operator. Last four columns are stock.
+
+chip     num_sa num_vu |  SA stock SA patched |  VU stock VU patched |    SRAM    HBM    ICI  other
+tpuv2         2      4 |    2.000      1.000 |    4.000      1.000 |  1.000  1.000  1.000  1.000
+tpuv3         4      4 |    4.000      1.000 |    4.000      1.000 |  1.000  1.000  1.000  1.000
+tpuv4         8      4 |    8.000      1.000 |    4.000      1.000 |  1.000  1.000  1.000  1.000
+tpuv5e        4      3 |    4.000      1.000 |    3.000      1.000 |  1.000  1.000  1.000  1.000
+tpuv5p        8      6 |    8.000      1.000 |    6.000      1.000 |  1.000  1.000  1.000  1.000
+tpuv6e        4      4 |    4.000      1.000 |    4.000      1.000 |  1.000  1.000  1.000  1.000
+tpuv6p        8      8 |    8.000      1.000 |    8.000      1.000 |  1.000  1.000  1.000  1.000
+
+  Both models get identical inputs. The ratio is static energy compared to
+  the ReGate artifact, so 1.000 means they agree. As expected, stock NeuSim
+  differs by a factor of num_sa on SA and num_vu on VU.
+
+
+### Every cell: 7 chips x 5 gating configs x 4 operators x 12 fields = 1680
+
+  The same ratio holds across all 4 operators and all 5 gating policies.
+  patched == artifact on 1431/1680 cells. The 249 that differ are 217 SRAM
+  (the artifact overwrites vmem_time with the execution time, NeuSim does not)
+  and 32 tpuv5p cells (1.75 GHz in the artifact, 1.70 in NeuSim). Neither
+  cause involves the unit count.
+
+done  measurements in isolation/

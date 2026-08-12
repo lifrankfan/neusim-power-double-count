@@ -1,0 +1,3 @@
+[submodule "artifact/ReGate"]
+	path = artifact/ReGate
+	url = https://github.com/platformxlab/ReGate.git
